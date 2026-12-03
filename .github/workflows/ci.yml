@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  database:
+    name: MySQL схем ба хязгаарлалтын тест
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -proot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DB: mysql -h 127.0.0.1 -uroot -proot --default-character-set=utf8mb4
+
+    steps:
+      - name: Кодыг татах
+        uses: actions/checkout@v4
+
+      - name: Схем үүсгэх (01_schema.sql)
+        run: $DB < sql/01_schema.sql
+
+      - name: Жишээ өгөгдөл оруулах (02_data.sql)
+        run: $DB < sql/02_data.sql
+
+      - name: FK ба CHECK тест — 7 алдаа гарах ёстой (03_tests.sql)
+        run: |
+          $DB --force < sql/03_tests.sql 2> errors.txt || true
+          cat errors.txt
+          test "$(grep -c '^ERROR' errors.txt)" -eq 7
+
+      - name: Trigger ба өгөгдөл шалгах (05_ci_checks.sql)
+        run: $DB < sql/05_ci_checks.sql
+
+      - name: Үр дүнг хэвлэх (04_queries.sql)
+        run: $DB -t < sql/04_queries.sql
